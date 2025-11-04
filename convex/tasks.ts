@@ -1,7 +1,8 @@
+// convex/tasks.ts
+import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
 
-// Query: Get tasks based on filter args
+// Update the getTasks query
 export const getTasks = query({
 	args: {
 		filter: v.union(
@@ -11,34 +12,58 @@ export const getTasks = query({
 		),
 	},
 	handler: async (ctx, args) => {
-		const tasks = ctx.db.query("tasks");
+		let tasks = await ctx.db.query("tasks").collect();
 
+		// Sort by order field
+		tasks.sort((a, b) => a.order - b.order);
+
+		// Apply filter
 		if (args.filter === "active") {
-			return await tasks
-				.filter((q) => q.eq(q.field("completed"), false))
-				.collect();
+			return tasks.filter((task) => !task.completed);
 		}
 
 		if (args.filter === "completed") {
-			return await tasks
-				.filter((q) => q.eq(q.field("completed"), true))
-				.collect();
+			return tasks.filter((task) => task.completed);
 		}
-		return await tasks.collect();
+
+		return tasks;
 	},
 });
 
-// Mutation: Create a new task
+// Update create mutation to include order
 export const create = mutation({
 	args: {
 		title: v.string(),
 		completed: v.boolean(),
 	},
 	handler: async (ctx, args) => {
-		return await ctx.db.insert("tasks", {
+		// Get the highest order value
+		const allTasks = await ctx.db.query("tasks").collect();
+		const maxOrder =
+			allTasks.length > 0 ? Math.max(...allTasks.map((t) => t.order)) : -1;
+
+		await ctx.db.insert("tasks", {
 			title: args.title,
-			completed: args.completed ?? false,
+			completed: args.completed,
+			order: maxOrder + 1, // Add new task at the end
 		});
+	},
+});
+
+// Add reorder mutation
+export const reorder = mutation({
+	args: {
+		updates: v.array(
+			v.object({
+				id: v.id("tasks"),
+				order: v.number(),
+			})
+		),
+	},
+	handler: async (ctx, args) => {
+		for (const update of args.updates) {
+			await ctx.db.patch(update.id, { order: update.order });
+		}
 	},
 });
 

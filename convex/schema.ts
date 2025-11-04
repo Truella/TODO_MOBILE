@@ -6,5 +6,6 @@ export default defineSchema({
 		title: v.string(),
 		description: v.optional(v.string()),
 		completed: v.boolean(),
+		order: v.number(),
 	}),
 });

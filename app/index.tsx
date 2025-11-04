@@ -5,11 +5,14 @@ import {
 	Text,
 	TextInput,
 	TouchableOpacity,
-	FlatList,
 	StyleSheet,
 	ActivityIndicator,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import DraggableFlatList, {
+	ScaleDecorator,
+	RenderItemParams,
+} from "react-native-draggable-flatlist";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { useTheme } from "@/context/ThemeContext";
@@ -17,11 +20,12 @@ import { darkTheme, lightTheme } from "@/constants/theme";
 import { Ionicons } from "@expo/vector-icons";
 import HeaderSection from "@/components/ui/HeaderSection";
 import FilterTasks from "@/components/ui/TaskFilterContainer";
+import type { Doc } from "@/convex/_generated/dataModel";
 
 export default function HomeScreen() {
 	const { isDark, toggleTheme } = useTheme();
 	const theme = isDark ? darkTheme : lightTheme;
-	const [activeFilter, setActiveFilter] = useState<"all" | "active" | "completed" > ("all");
+	const [activeFilter, setActiveFilter] = useState<"all" | "active" | "completed" >( "all");
 
 	const getAllTasks = useQuery(api.tasks.getTasks, { filter: activeFilter });
 	const isLoading = getAllTasks === undefined;
@@ -31,6 +35,7 @@ export default function HomeScreen() {
 	const toggleTaskState = useMutation(api.tasks.toggleTask);
 	const deleteTask = useMutation(api.tasks.deleteTask);
 	const clearCompleted = useMutation(api.tasks.clearCompleted);
+	const reorderTasks = useMutation(api.tasks.reorder);
 	const [title, setTitle] = useState("");
 
 	const handleAdd = async () => {
@@ -39,80 +44,111 @@ export default function HomeScreen() {
 		setTitle("");
 	};
 
+	const handleReorder = async ({ data }: { data: Doc<"tasks">[] }) => {
+		// Create updates array with new order values
+		const updates = data.map((task, index) => ({
+			id: task._id,
+			order: index,
+		}));
+
+		await reorderTasks({ updates });
+	};
+
 	const activeTasksCount = tasks.filter((task) => !task.completed).length;
 
-	return (
-		<View style={[styles.container, { backgroundColor: theme.background }]}>
-			<HeaderSection
-				title={title}
-				setTitle={setTitle}
-				handleAdd={handleAdd}
-				isDark={isDark}
-				toggleTheme={toggleTheme}
-				theme={theme}
-			/>
-
-			{/* TASKS LIST CONTAINER - overlaps header */}
-			<View style={[styles.tasksContainer, { backgroundColor: theme.card }]}>
-				{isLoading ? (
-					<View style={styles.loadingContainer}>
-						<ActivityIndicator size="large" color={theme.accent} />
-					</View>
-				) : (
-					<FlatList
-						data={tasks}
-						keyExtractor={(t) => t._id}
-						style={styles.tasksList}
-						renderItem={({ item }) => (
-							<View
-								style={[styles.todoCard, { borderBottomColor: theme.border }]}
-							>
-								<TouchableOpacity
-									style={[
-										styles.checkCircle,
-										item.completed && styles.checked,
-										{
-											borderColor: item.completed ? theme.accent : theme.border,
-										},
-									]}
-									onPress={() =>
-										toggleTaskState({
-											id: item._id,
-										})
-									}
-								>
-									{item.completed && (
-										<Ionicons name="checkmark" size={16} color="#fff" />
-									)}
-								</TouchableOpacity>
-
-								<Text
-									style={[
-										styles.todoText,
-										{
-											color: theme.text,
-											textDecorationLine: item.completed
-												? "line-through"
-												: "none",
-											opacity: item.completed ? 0.6 : 1,
-										},
-									]}
-								>
-									{item.title}
-								</Text>
-
-								<TouchableOpacity onPress={() => deleteTask({ id: item._id })}>
-									<Ionicons
-										name="close-outline"
-										size={22}
-										color={theme.textLight}
-									/>
-								</TouchableOpacity>
-							</View>
+	const renderTask = ({
+		item,
+		drag,
+		isActive,
+	}: RenderItemParams<Doc<"tasks">>) => {
+		return (
+			<ScaleDecorator>
+				<TouchableOpacity
+					onLongPress={drag}
+					disabled={isActive}
+					delayLongPress={200}
+					style={[
+						styles.todoCard,
+						{
+							borderBottomColor: theme.border,
+							backgroundColor: isActive ? theme.border : theme.card,
+						},
+					]}
+				>
+					<TouchableOpacity
+						style={[
+							styles.checkCircle,
+							item.completed && styles.checked,
+							{
+								borderColor: item.completed ? theme.accent : theme.border,
+							},
+						]}
+						onPress={() =>
+							toggleTaskState({
+								id: item._id,
+							})
+						}
+					>
+						{item.completed && (
+							<Ionicons name="checkmark" size={16} color="#fff" />
 						)}
-						ListFooterComponent={
+					</TouchableOpacity>
+
+					<Text
+						style={[
+							styles.todoText,
+							{
+								color: theme.text,
+								textDecorationLine: item.completed ? "line-through" : "none",
+								opacity: item.completed ? 0.6 : 1,
+							},
+						]}
+					>
+						{item.title}
+					</Text>
+
+					<TouchableOpacity onPress={() => deleteTask({ id: item._id })}>
+						<Ionicons name="close-outline" size={22} color={theme.textLight} />
+					</TouchableOpacity>
+				</TouchableOpacity>
+			</ScaleDecorator>
+		);
+	};
+
+	return (
+		<GestureHandlerRootView style={{ flex: 1 }}>
+			<View style={[styles.container, { backgroundColor: theme.background }]}>
+				<HeaderSection
+					title={title}
+					setTitle={setTitle}
+					handleAdd={handleAdd}
+					isDark={isDark}
+					toggleTheme={toggleTheme}
+					theme={theme}
+				/>
+
+				{/* TASKS LIST CONTAINER */}
+				<View style={[styles.tasksContainer, { backgroundColor: theme.card }]}>
+					{isLoading ? (
+						<View style={styles.loadingContainer}>
+							<ActivityIndicator size="large" color={theme.accent} />
+						</View>
+					) : (
+						<>
+							<DraggableFlatList
+								data={tasks}
+								onDragEnd={handleReorder}
+								keyExtractor={(item) => item._id}
+								renderItem={renderTask}
+								containerStyle={styles.tasksList}
+							/>
+
+							{/* Footer */}
 							<View
-								style={[styles.taskFooter, { borderBottomColor: theme.border }]}
+								style={[
+									styles.taskFooter,
+									{ borderTopWidth: 1, borderTopColor: theme.border },
+								]}
 							>
 								<Text style={[styles.footerText, { color: theme.textLight }]}>
 									{activeTasksCount} {activeTasksCount === 1 ? "item" : "items"}{" "}
@@ -124,23 +160,23 @@ export default function HomeScreen() {
 									</Text>
 								</TouchableOpacity>
 							</View>
-						}
-					/>
-				)}
+						</>
+					)}
+				</View>
+
+				{/* FILTER BUTTONS */}
+				<FilterTasks
+					activeFilter={activeFilter}
+					setActiveFilter={setActiveFilter}
+					theme={theme}
+				/>
+
+				{/* DRAG TO REORDER TEXT */}
+				<Text style={[styles.dragText, { color: theme.textLight }]}>
+					Drag and drop to reorder list
+				</Text>
 			</View>
-
-			{/* FILTER BUTTONS */}
-			<FilterTasks
-				activeFilter={activeFilter}
-				setActiveFilter={setActiveFilter}
-				theme={theme}
-			/>
-
-			{/* DRAG TO REORDER TEXT */}
-			<Text style={[styles.dragText, { color: theme.textLight }]}>
-				Drag and drop to reorder list
-			</Text>
-		</View>
+		</GestureHandlerRootView>
 	);
 }
 
@@ -158,7 +194,7 @@ const styles = StyleSheet.create({
 		shadowOpacity: 0.1,
 		shadowRadius: 4,
 		overflow: "hidden",
-		minHeight: 200, // Ensures container has height during loading
+		minHeight: 200,
 	},
 	loadingContainer: {
 		paddingVertical: 60,
