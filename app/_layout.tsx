@@ -17,7 +17,7 @@ import { ConvexProvider, ConvexReactClient } from "convex/react";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
 
-SplashScreen.preventAutoHideAsync(); // keep splash until fonts load
+SplashScreen.preventAutoHideAsync(); 
 
 const convexUrl = process.env.EXPO_PUBLIC_CONVEX_URL ?? null;
 const convex = convexUrl

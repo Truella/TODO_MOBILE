@@ -1,25 +1,37 @@
 {
-	"expo": {
-		"plugins": [
-			[
-				"expo-font",
-				{
-					"fonts": ["./assets/fonts/josefin_sans.ttf"]
-				}
-			],
-			"expo-router",
-			[
-				"expo-splash-screen",
-				{
-					"image": "./assets/images/splash-icon.png",
-					"imageWidth": 200,
-					"resizeMode": "contain",
-					"backgroundColor": "#ffffff",
-					"dark": { "backgroundColor": "#000000" }
-				}
-			]
-		],
-		"userInterfaceStyle": "automatic",
-		"orientation": "portrait"
-	}
+  "expo": {
+    "plugins": [
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/josefin_sans.ttf"
+          ]
+        }
+      ],
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "expo-asset"
+    ],
+    "userInterfaceStyle": "automatic",
+    "orientation": "portrait",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "7c4bd5a7-6a24-4e04-bb02-7eb80e44c5a6"
+      }
+    },
+    "owner": "truella"
+  }
 }
