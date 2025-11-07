@@ -7,6 +7,9 @@ import {
 	TouchableOpacity,
 	StyleSheet,
 	ActivityIndicator,
+	Modal,
+	KeyboardAvoidingView,
+	Platform,
 } from "react-native";
 import DraggableFlatList, {
 	ScaleDecorator,
@@ -25,7 +28,9 @@ import type { Doc } from "@/convex/_generated/dataModel";
 export default function HomeScreen() {
 	const { isDark, toggleTheme } = useTheme();
 	const theme = isDark ? darkTheme : lightTheme;
-	const [activeFilter, setActiveFilter] = useState<"all" | "active" | "completed" >( "all");
+	const [activeFilter, setActiveFilter] = useState<
+		"all" | "active" | "completed"
+	>("all");
 
 	const getAllTasks = useQuery(api.tasks.getTasks, { filter: activeFilter });
 	const isLoading = getAllTasks === undefined;
@@ -36,12 +41,43 @@ export default function HomeScreen() {
 	const deleteTask = useMutation(api.tasks.deleteTask);
 	const clearCompleted = useMutation(api.tasks.clearCompleted);
 	const reorderTasks = useMutation(api.tasks.reorder);
+	const updateTask = useMutation(api.tasks.update);
+
 	const [title, setTitle] = useState("");
+	const [isEditModalVisible, setIsEditModalVisible] = useState(false);
+	const [editingTask, setEditingTask] = useState<Doc<"tasks"> | null>(null);
+	const [editTitle, setEditTitle] = useState("");
 
 	const handleAdd = async () => {
 		if (!title.trim()) return;
 		await addTask({ title: title.trim(), completed: false });
 		setTitle("");
+	};
+
+	const handleLongPress = (task: Doc<"tasks">) => {
+		setEditingTask(task);
+		setEditTitle(task.title);
+		setIsEditModalVisible(true);
+	};
+
+	const handleUpdateTask = async () => {
+		if (!editingTask || !editTitle.trim()) return;
+
+		await updateTask({
+			id: editingTask._id,
+			title: editTitle.trim(),
+			completed: editingTask.completed,
+		});
+
+		setIsEditModalVisible(false);
+		setEditingTask(null);
+		setEditTitle("");
+	};
+
+	const handleCancelEdit = () => {
+		setIsEditModalVisible(false);
+		setEditingTask(null);
+		setEditTitle("");
 	};
 
 	const handleReorder = async ({ data }: { data: Doc<"tasks">[] }) => {
@@ -56,6 +92,20 @@ export default function HomeScreen() {
 
 	const activeTasksCount = tasks.filter((task) => !task.completed).length;
 
+	const [lastTap, setLastTap] = useState<number | null>(null);
+
+	const handleDoubleTap = (task: Doc<"tasks">) => {
+		const now = Date.now();
+		const DOUBLE_TAP_DELAY = 300;
+
+		if (lastTap && now - lastTap < DOUBLE_TAP_DELAY) {
+			handleLongPress(task);
+			setLastTap(null);
+		} else {
+			setLastTap(now);
+		}
+	};
+
 	const renderTask = ({
 		item,
 		drag,
@@ -67,6 +117,7 @@ export default function HomeScreen() {
 					onLongPress={drag}
 					disabled={isActive}
 					delayLongPress={200}
+					onPress={() => handleDoubleTap(item)}
 					style={[
 						styles.todoCard,
 						{
@@ -171,10 +222,85 @@ export default function HomeScreen() {
 					theme={theme}
 				/>
 
-				{/* DRAG TO REORDER TEXT */}
-				<Text style={[styles.dragText, { color: theme.textLight }]}>
-					Drag and drop to reorder list
-				</Text>
+				{/* INSTRUCTIONS TEXT */}
+				<View style={styles.instructionsContainer}>
+					<Text style={[styles.dragText, { color: theme.textLight }]}>
+						Drag and drop to reorder list
+					</Text>
+					<Text
+						style={[styles.dragText, { color: theme.textLight, marginTop: 4 }]}
+					>
+						Double tap on a task to edit
+					</Text>
+				</View>
+
+				{/* EDIT MODAL */}
+				<Modal
+					visible={isEditModalVisible}
+					transparent
+					animationType="fade"
+					onRequestClose={handleCancelEdit}
+				>
+					<KeyboardAvoidingView
+						behavior={Platform.OS === "ios" ? "padding" : "height"}
+						style={styles.modalOverlay}
+					>
+						<TouchableOpacity
+							style={styles.modalOverlay}
+							activeOpacity={1}
+							onPress={handleCancelEdit}
+						>
+							<TouchableOpacity
+								activeOpacity={1}
+								onPress={(e) => e.stopPropagation()}
+								style={[styles.modalContent, { backgroundColor: theme.card }]}
+							>
+								<Text style={[styles.modalTitle, { color: theme.text }]}>
+									Edit Task
+								</Text>
+
+								<TextInput
+									style={[
+										styles.modalInput,
+										{
+											color: theme.text,
+											borderColor: theme.border,
+											backgroundColor: theme.background,
+										},
+									]}
+									value={editTitle}
+									onChangeText={setEditTitle}
+									placeholder="Task title"
+									placeholderTextColor={theme.textLight}
+									autoFocus
+								/>
+
+								<View style={styles.modalButtons}>
+									<TouchableOpacity
+										style={[
+											styles.modalButton,
+											{ backgroundColor: theme.border },
+										]}
+										onPress={handleCancelEdit}
+									>
+										<Text
+											style={[styles.modalButtonText, { color: theme.text }]}
+										>
+											Cancel
+										</Text>
+									</TouchableOpacity>
+
+									<TouchableOpacity
+										style={[styles.modalButton, styles.modalButtonPrimary]}
+										onPress={handleUpdateTask}
+									>
+										<Text style={styles.modalButtonTextPrimary}>Update</Text>
+									</TouchableOpacity>
+								</View>
+							</TouchableOpacity>
+						</TouchableOpacity>
+					</KeyboardAvoidingView>
+				</Modal>
 			</View>
 		</GestureHandlerRootView>
 	);
@@ -237,10 +363,63 @@ const styles = StyleSheet.create({
 	footerText: {
 		fontSize: 14,
 	},
+	instructionsContainer: {
+		marginTop: 40,
+		marginBottom: 20,
+	},
 	dragText: {
 		textAlign: "center",
 		fontSize: 14,
-		marginTop: 40,
+	},
+	modalOverlay: {
+		flex: 1,
+		backgroundColor: "rgba(0, 0, 0, 0.5)",
+		justifyContent: "center",
+	},
+	modalContent: {
+		width: "85%",
+		borderRadius: 12,
+		padding: 24,
+		elevation: 5,
+		margin: "auto",
+		shadowColor: "#000",
+		shadowOffset: { width: 0, height: 2 },
+		shadowOpacity: 0.25,
+		shadowRadius: 4,
+	},
+	modalTitle: {
+		fontSize: 20,
+		fontWeight: "600",
+		marginBottom: 16,
+	},
+	modalInput: {
+		borderWidth: 1,
+		borderRadius: 8,
+		paddingHorizontal: 16,
+		paddingVertical: 12,
+		fontSize: 16,
 		marginBottom: 20,
+	},
+	modalButtons: {
+		flexDirection: "row",
+		gap: 12,
+	},
+	modalButton: {
+		flex: 1,
+		paddingVertical: 12,
+		borderRadius: 8,
+		alignItems: "center",
+	},
+	modalButtonPrimary: {
+		backgroundColor: "#8A2BE2",
+	},
+	modalButtonText: {
+		fontSize: 16,
+		fontWeight: "600",
+	},
+	modalButtonTextPrimary: {
+		fontSize: 16,
+		fontWeight: "600",
+		color: "#fff",
 	},
 });

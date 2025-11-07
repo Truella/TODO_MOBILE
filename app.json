@@ -5,7 +5,7 @@
         "expo-font",
         {
           "fonts": [
-            "./assets/fonts/josefin_sans.ttf"
+            "./assets/fonts/JosefinSans-Regular.ttf"
           ]
         }
       ],
@@ -32,6 +32,9 @@
         "projectId": "7c4bd5a7-6a24-4e04-bb02-7eb80e44c5a6"
       }
     },
-    "owner": "truella"
+    "owner": "truella",
+    "android": {
+      "package": "com.truella.todoapp"
+    }
   }
 }
